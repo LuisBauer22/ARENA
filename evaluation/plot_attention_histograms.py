@@ -6,12 +6,10 @@ evaluation/extract_attention.py, pools every per-AR attention value across all
 timestamps, and reports/plots the distribution separately for timestamps with
 a positive vs. negative global label.
 
-Each timestamp's attention values (`abmil_weights` or the CLS<->AR Q·K score,
-depending on `aggregation_method`) are normalized the same way as
-plot_attention.py's `compute_plot_values`: multiplied by the bag size N so
-that "uniform attention" always corresponds to 1.0, regardless of how many
-ARs were on disk at that timestamp. This makes weights comparable across
-timestamps with different numbers of regions/tokens.
+The raw attention values are plotted (`abmil_weights`, which sum to 1 within each
+bag, or the CLS<->AR Q·K score, depending on `aggregation_method`). Note that for
+ABMIL, uniform attention is 1/N, so the raw values also depend on how many ARs
+were on the disk.
 
 Example
 -------
@@ -35,7 +33,7 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from evaluation.plot_attention import _attention_values, compute_plot_values  # noqa: E402
+from evaluation.plot_attention import _attention_values  # noqa: E402
 
 
 def parse_args() -> argparse.Namespace:
@@ -92,7 +90,7 @@ def is_positive_global_label(label) -> bool | None:
 def collect_attention_stats(
     attention: dict, layer: int | None, head: int | None,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Pool normalized per-AR attention weights across all timestamps, split by
+    """Pool the raw per-AR attention weights across all timestamps, split by
     global label. Returns (positive_values, negative_values)."""
     positive_values: list[float] = []
     negative_values: list[float] = []
@@ -130,9 +128,8 @@ def collect_attention_stats(
             n_skipped_single_ar += 1
             continue
 
-        plot_values, _ = compute_plot_values(values, value_label, entry, n_ars)
         bucket = positive_values if is_positive else negative_values
-        bucket.extend(np.asarray(plot_values).tolist())
+        bucket.extend(np.asarray(values, dtype=float).tolist())
 
     print(f"Timestamps: {len(attention)} total")
     if n_skipped_no_attn:
@@ -176,8 +173,7 @@ def plot_histograms(
             color="tab:red", label=f"Positive (n={positive_values.size})",
         )
 
-    ax.axvline(1.0, color="black", linestyle="--", linewidth=1, label="Uniform attention (1/N)")
-    ax.set_xlabel("Attention weight (relative to uniform 1/N)")
+    ax.set_xlabel("Attention weight")
     ax.set_ylabel("Density")
     ax.set_title("Per-AR attention weight distribution by global label")
     ax.legend()

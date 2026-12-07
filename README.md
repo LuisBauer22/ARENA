@@ -1,8 +1,15 @@
-# Solar Flare Prediction with Multiple Instance Learning over Active Regions
+# ARENA: Active Region attENtion Aggregation for interpretable solar flare prediction
 
-Deep learning framework for forecasting M/X-class solar flares from SDO observations. Every active region (AR) on the solar disk is cut out of SDO/HMI magnetograms and SDO/AIA EUV images (SHARP cutouts), encoded with a ResNet, and the ARs visible at one time are aggregated with attention-based Multiple Instance Learning (MIL) into one whole-Sun forecast: *will an M- or X-class flare start in the next 24 h?* The attention weights show which AR the model considers responsible.
+Code for the paper **ARENA: Active Region attENtion Aggregation for interpretable solar flare prediction**
+by Luis Bauer, Annalena Kofler, Andrés Asensio Ramos, Aparna Venkataramanasastry, Valentín Martínez Pillet and Bernhard Schölkopf,
+accepted at the *Representations for the Physical Sciences* workshop at NeurIPS 2026
+([workshop page](https://representations-physical-sciences.github.io/workshop-2026/papers/paper-85.html) · [arXiv:2610.32758](https://arxiv.org/abs/2610.32758)).
 
-**Start here:** [inference and attention-map notebook](notebooks/flare_mil_inference.ipynb) (trained model, two example hours, CPU) · [Tutorial 1: the pipeline on the bundled sample data](docs/tutorials/01_sample_data.md) · [Tutorial 2: training on the full dataset](docs/tutorials/02_full_data.md)
+ARENA forecasts whether an M- or X-class solar flare starts anywhere on the Sun within the next 24 h. Every active region (AR) on the disk is cut out of SDO/HMI magnetograms and SDO/AIA EUV images (SHARP cutouts) and encoded with a shared ResNet; attention-based Multiple Instance Learning (MIL) combines the variable number of ARs into one whole-Sun forecast. The model is trained with weak supervision, a single flare/no-flare label per hour and no information on which AR flares, and its attention weights localize the active region that drives the prediction. In the paper it reaches a Heidke skill score of 0.45, comparable to other flare prediction approaches.
+
+**Start here:** [inference and attention-map notebook](notebooks/flare_mil_inference.ipynb) (trained model, example hours, CPU) · [Tutorial 1: the pipeline on the bundled sample data](docs/tutorials/01_sample_data.md) · [Tutorial 2: training on the full dataset](docs/tutorials/02_full_data.md)
+
+> **Data availability.** The full training dataset (SDO cutouts and full-disk images 2010–2024, about 4 TB) is not online yet. For now this repository supports **inference with the trained model** (`checkpoints/`, [notebook](notebooks/flare_mil_inference.ipynb)) and the **tutorials on the bundled sample data**. The complete training pipeline is included and documented ([Tutorial 2](docs/tutorials/02_full_data.md)), but needs the full data to reproduce the paper's results.
 
 ---
 
@@ -321,6 +328,25 @@ Available augmentation types (applied consistently across all AR channels at the
 - `noise` — additive Gaussian noise
 
 Position metadata (disk-center offset, patch dimensions) is updated to reflect spatial augmentations.
+
+---
+
+## Citation
+
+If you use this code, please cite:
+
+```bibtex
+@misc{bauer2026arena,
+  title         = {{ARENA}: Active Region attENtion Aggregation for interpretable solar flare prediction},
+  author        = {Bauer, Luis and Kofler, Annalena and Asensio Ramos, Andr{\'e}s and Venkataramanasastry, Aparna and Mart{\'i}nez Pillet, Valent{\'i}n and Sch{\"o}lkopf, Bernhard},
+  year          = {2026},
+  eprint        = {2610.32758},
+  archivePrefix = {arXiv},
+  primaryClass  = {astro-ph.SR},
+  doi           = {10.48550/arXiv.2610.32758},
+  note          = {Representations for the Physical Sciences workshop at NeurIPS 2026}
+}
+```
 
 ---
 

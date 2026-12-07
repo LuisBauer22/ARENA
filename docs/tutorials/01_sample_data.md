@@ -9,10 +9,14 @@ no GPU; every step takes well under a minute on a laptop CPU.
 
 ## 0. Setup
 
+Run all commands from the repository root.
+
 ```bash
-uv sync                                    # installs the environment (Python 3.11)
-export BZ_EXPERIMENTS_ROOT=$PWD/experiments  # where training runs are written (this is also the default)
+uv sync    # installs the environment (Python 3.11)
 ```
+
+Training runs are written to `experiments/` in the repository (set `BZ_EXPERIMENTS_ROOT` to write them
+elsewhere; the paths below assume the default).
 
 ## 1. Build the index files
 
@@ -84,7 +88,7 @@ What happens (see the comments in the config):
    At the end the best checkpoint (by validation TSS) is evaluated on the test range and the
    attention weights of every validation/test bag are saved.
 
-The run directory is `$BZ_EXPERIMENTS_ROOT/mil/fixed_size_images/resnet18/tutorial_flare_mil_tiny/`:
+The run directory is `experiments/mil/fixed_size_images/resnet18/tutorial_flare_mil_tiny/`:
 
 | File | Content |
 |------|---------|
@@ -102,38 +106,42 @@ The run directory is `$BZ_EXPERIMENTS_ROOT/mil/fixed_size_images/resnet18/tutori
 
 ```bash
 uv run python evaluation/plot_attention_histograms.py \
-    --run_dir $BZ_EXPERIMENTS_ROOT/mil/fixed_size_images/resnet18/tutorial_flare_mil_tiny
+    --run_dir experiments/mil/fixed_size_images/resnet18/tutorial_flare_mil_tiny
 ```
 
-This pools the ABMIL weight of every AR over all validation hours (scaled by the bag size, so
-1.0 = uniform attention) and plots their distribution for flaring vs. non-flaring hours
-(`attention/attention_histogram.png`). In Python:
+This pools the ABMIL weight of every AR over all validation hours and plots their distribution for
+flaring vs. non-flaring hours (`attention/attention_histogram.png`). The weights of one hour sum to 1,
+so with N ARs on the disk uniform attention is 1/N. In Python:
 
 ```python
 import torch
-att = torch.load(".../tutorial_flare_mil_tiny/attention/test_attention.pt", weights_only=False)
+att = torch.load("experiments/mil/fixed_size_images/resnet18/tutorial_flare_mil_tiny/attention/test_attention.pt",
+                 weights_only=False)
 entry = att["20110201_0000"]
 entry["sharp_nums"], entry["abmil_weights"], entry["logit"], entry["label"]
 ```
 
 With full-disk images available, `evaluation/plot_attention.py` draws these weights as boxes on
-the solar disk (Tutorial 2).
+the solar disk (Tutorial 2); the [inference notebook](../../notebooks/flare_mil_inference.ipynb) shows
+the result for two example hours.
 
 ## 5. Evaluate a checkpoint again
 
 Re-run the validation set with any checkpoint:
 
 ```bash
-RUN=$BZ_EXPERIMENTS_ROOT/mil/fixed_size_images/resnet18/tutorial_flare_mil_tiny
 uv run evaluate_val --config config/tutorial/flare_mil_tiny.yaml \
-    --checkpoint $RUN/checkpoints/model_best_step_000010.pt
+    --checkpoint experiments/mil/fixed_size_images/resnet18/tutorial_flare_mil_tiny/checkpoints/model_best_step_000010.pt
 ```
 
-Results go to `$RUN/val_evaluations/`.
+Results go to `experiments/mil/fixed_size_images/resnet18/tutorial_flare_mil_tiny/val_evaluations/`.
+The best checkpoint is saved after the validation step with the highest TSS; if `checkpoints/` holds a
+different `model_best_step_*.pt`, use that file instead.
 
 `uv run train_condor --config <config>` (without `--start_submission`) trains exactly like
 `train.py`, but first copies the config into the run directory as `train_settings.yaml`. That run
-directory can then be re-evaluated on the test range with `uv run test_evaluation --run_dir $RUN`.
+directory can then be re-evaluated on the test range with
+`uv run test_evaluation --run_dir experiments/mil/fixed_size_images/resnet18/tutorial_flare_mil_tiny`.
 
 ## 6. Train the per-AR model (optional)
 
@@ -144,8 +152,29 @@ encoder of the MIL model (`model.pretrained: <checkpoint path>` in a MIL config)
 uv run python training/train.py --config config/tutorial/flare_per_ar_tiny.yaml
 ```
 
-The run is written to `$BZ_EXPERIMENTS_ROOT/single_AR_Flare_prediction/fixed_size_images/resnet18/tutorial_flare_per_ar_tiny/`
+The run is written to `experiments/single_AR_Flare_prediction/fixed_size_images/resnet18/tutorial_flare_per_ar_tiny/`
 with the same metric and prediction files (no attention, since there is no aggregation).
+
+## 7. Probability and attention over time, with the trained model
+
+The model trained above is only a smoke test. The trained model in
+`checkpoints/7ch_2016_2017_split_best_run_sept_oct_val/` can be run on the 37 consecutive hours of
+sample data from 11–13 June 2010:
+
+```bash
+uv run python evaluation/plot_prob_and_weights_timeseries.py \
+    --aarp_base data/tiny_test_datasets/ar_aggregate --start 20100611_2000 --end 20100613_0800
+```
+
+This runs the model on every hour (about 20 s on a CPU), saves the predictions and attention weights
+to `experiments/timeseries/20100611_2000_20100613_0800_prob_and_weights_predictions.pt`, and plots the
+flare probability (top) and the attention weight of every AR (bottom) to
+`experiments/timeseries/20100611_2000_20100613_0800_prob_and_weights.png` (plus a `_raw_weights`
+version). Shaded hours have label 1; dashed lines mark the start of the M flares of 12 and 13 June.
+
+> June 2010 lies in the training period of this model (2010–2016), so this shows how the plot works,
+> not how well the model generalises. The [notebook](../../notebooks/flare_mil_inference.ipynb) shows
+> the same plot for a test-period week (September 2017).
 
 ## Next
 

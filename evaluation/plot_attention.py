@@ -45,8 +45,6 @@ from pathlib import Path
 import h5py
 import matplotlib
 matplotlib.use("Agg")
-import matplotlib.colors as mcolors
-import matplotlib.patches as mpatches
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -58,10 +56,14 @@ if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 from surya.utils.visualization_utils import (  # noqa: E402
-    CHANNEL_COLORMAPS,
-    compute_vmin_vmax,
     load_sdo_image,
     str_to_datetime,
+)
+from evaluation.attention_plotting import (  # noqa: E402
+    ALPHA_RAMP_COLORMAP_BUILDERS,
+    DEFAULT_ATTENTION_CMAP,
+    draw_attention_boxes,
+    show_full_disk,
 )
 from dataloader.aggregate_dataset import AggregateARDataset  # noqa: E402
 from dataloader.paths import DATA_ROOT
@@ -80,10 +82,6 @@ RAW_PER_AR_CATALOG = _REPO_ROOT / "data/Flare_dataset/per_AR_dataset/all_flare_e
 # rather than misleadingly reporting "No M+ Flare in 24h".
 FLARE_CATALOG_CUTOFF = pd.Timestamp("2018-01-01")
 
-#already done for:
-#.  flare_MIL_7_ch_undersampling_self_attn_CLS_from_scratch/
-#   flare_MIL_weighted_sampling_abmil_attn_ImageNet_pretrained_only_EUV/
-
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--run_dir", required=True, help="Run dir containing attention/val_attention.pt and train_settings.yaml")
@@ -95,12 +93,14 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--no_sanity_check", action="store_true", help="Skip re-deriving AR order via the dataloader")
     parser.add_argument("--no_ar_labels", action="store_true", help="Don't annotate AR boxes with their sharp_num")
     parser.add_argument(
-        "--colormaps", nargs="+", default=["cividis"],
-        help="AR-box colormap(s) to render, one output file per colormap x norm_mode. "
-             "'white_red_black' is the historical custom map; any other name is looked up "
-             "as a Matplotlib colormap, e.g. one of "
-             f"{list(PERCEPTUALLY_UNIFORM_COLORMAPS)} (default: cividis, chosen for "
-             "colorblind-accessibility).",
+        "--colormaps", nargs="+", default=[DEFAULT_ATTENTION_CMAP],
+        help="AR-box colormap(s) to render, one output file per colormap x norm_mode: one of "
+             f"{sorted(ALPHA_RAMP_COLORMAP_BUILDERS)} (opacity rises with the weight; default "
+             f"{DEFAULT_ATTENTION_CMAP}), 'white_red_black', or any Matplotlib colormap name.",
+    )
+    parser.add_argument(
+        "--no_remove_zero_background", action="store_true",
+        help="Keep the flat 0.0 off-disk background of HMI channels instead of making it transparent.",
     )
     parser.add_argument(
         "--flare_catalog", default=str(DEFAULT_FLARE_CATALOG),
@@ -412,23 +412,6 @@ def compute_sequence_max_value(entries: list[dict], layer: int | None, head: int
     return global_max
 
 
-PERCEPTUALLY_UNIFORM_COLORMAPS = ("viridis", "inferno", "cividis")
-
-
-def _resolve_attn_colormap(attn_colormap: str) -> mcolors.Colormap:
-    """Resolve the colormap used to shade AR attention boxes.
-
-    "white_red_black" (the historical default) is a custom diverging-looking
-    map built for the fixed_factor norm; any other name is looked up as a
-    Matplotlib colormap (e.g. one of PERCEPTUALLY_UNIFORM_COLORMAPS).
-    """
-    if attn_colormap == "white_red_black":
-        return mcolors.LinearSegmentedColormap.from_list(
-            "white_red_black", [(0.0, "black"), (0.4, "red"), (1.0, "white")]
-        )
-    return plt.get_cmap(attn_colormap)
-
-
 def render_attention_plot(
     image_data: np.ndarray,
     channel: str,
@@ -441,8 +424,9 @@ def render_attention_plot(
     out_path: Path,
     norm_mode: str = "fixed_factor",
     sequence_max_override: float | None = None,
-    attn_colormap: str = "cividis",
+    attn_colormap: str = DEFAULT_ATTENTION_CMAP,
     show_ar_labels: bool = True,
+    remove_zero_background: bool = True,
 ) -> Path:
     """Draw one full-disk frame with per-AR attention-shaded boxes and save it to `out_path`.
 
@@ -454,18 +438,16 @@ def render_attention_plot(
         entire 24h GIF timeline, computed once up front) to use a shared max across frames
         instead of a per-frame one.
 
-    `attn_colormap`: name of the colormap used to shade AR boxes -- either "white_red_black"
-    (the historical black/red/white map) or any Matplotlib colormap name, e.g. one of
-    PERCEPTUALLY_UNIFORM_COLORMAPS ("viridis", "inferno", "cividis").
+    `attn_colormap`: colormap for the AR boxes, see evaluation.attention_plotting.resolve_attention_cmap
+    (default "highlight_red": one hue, opacity rising with the weight).
+
+    `remove_zero_background`: render the flat 0.0 off-disk background of HMI channels
+    transparent, so the solar disk is distinguishable from the background.
 
     `show_ar_labels`: annotate each AR box with its sharp_num (bottom-left corner).
     """
-    cmap_img = CHANNEL_COLORMAPS.get(channel, "gray")
-    px_vmin, px_vmax = compute_vmin_vmax(image_data)
-    norm_img = mcolors.Normalize(vmin=px_vmin, vmax=px_vmax)
-
     fig, ax = plt.subplots(figsize=(9, 9))
-    ax.imshow(image_data, origin="lower", interpolation="nearest", cmap=cmap_img, norm=norm_img)
+    show_full_disk(ax, image_data, channel, remove_zero_background=remove_zero_background)
 
     n_ars = len(boxes)
     plot_values, plot_label = compute_plot_values(values, value_label, entry, n_ars)
@@ -502,43 +484,23 @@ def render_attention_plot(
     else:
         raise ValueError(f"Unknown norm_mode={norm_mode!r}")
 
-    attn_cmap = _resolve_attn_colormap(attn_colormap)
-    attn_norm = mcolors.Normalize(vmin=0.0, vmax=v_max)
-
-    for box, val, flare_label in zip(boxes, plot_values, flare_labels):
-        color = attn_cmap(attn_norm(val))
-        rect = mpatches.Rectangle(
-            (box["x1_pad"], box["y1_pad"]),
-            box["x2_pad"] - box["x1_pad"],
-            box["y2_pad"] - box["y1_pad"],
-            linewidth=2.0,
-            edgecolor=color,
-            facecolor=color,
-            alpha=0.35,
-        )
-        ax.add_patch(rect)
-        if show_ar_labels:
-            ax.annotate(
-                f"AR {box['sharp_num']}",
-                xy=(box["x1_pad"], box["y1_pad"]),
-                xytext=(2, 2),
-                textcoords="offset points",
-                color="yellow",
-                fontsize=7,
-                fontweight="bold",
-            )
+    sm = draw_attention_boxes(
+        ax, boxes, plot_values, vmax=v_max, colormap=attn_colormap,
+        labels=[f"AR {b['sharp_num']}" for b in boxes] if show_ar_labels else None,
+    )
+    for box, flare_label in zip(boxes, flare_labels):
         if flare_label is not None:
             ax.annotate(
                 flare_label,
                 xy=(box["x1_pad"], box["y2_pad"]),
-                xytext=(2, 2),
+                xytext=(2, 10),
                 textcoords="offset points",
                 color="cyan",
                 fontsize=7,
                 fontweight="bold",
             )
 
-    cb = fig.colorbar(plt.cm.ScalarMappable(norm=attn_norm, cmap=attn_cmap), ax=ax, fraction=0.046, pad=0.04)
+    cb = fig.colorbar(sm, ax=ax, fraction=0.046, pad=0.04)
     cb.set_label(plot_label, fontsize=9)
 
     label = entry.get("label")
@@ -546,8 +508,6 @@ def render_attention_plot(
     prob = sigmoid(logit) if logit is not None else None
     prob_str = f"{prob:.3f}" if prob is not None else "None"
     ax.set_title(f"{channel} | {timestamp_key} | label={label} prob={prob_str}", fontsize=11)
-    ax.set_xticks([])
-    ax.set_yticks([])
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out_path, dpi=140, bbox_inches="tight")
@@ -600,6 +560,7 @@ def main() -> int:
                 norm_mode=norm_mode,
                 show_ar_labels=not args.no_ar_labels,
                 attn_colormap=colormap,
+                remove_zero_background=not args.no_remove_zero_background,
             )
             print(f"Saved -> {out_path}")
     return 0
