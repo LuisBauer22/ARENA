@@ -1,0 +1,8 @@
+channel,mean,std,range_lo,range_hi,n_images,transform
+hmi_m,0.000761967,0.158319,-1,1,1000,clamp_hmi_log1p_z_norm_EUV
+hmi_bx,-0.000529268,0.287602,-1,1,1000,clamp_hmi_log1p_z_norm_EUV
+hmi_by,0.000420512,0.250534,-1,1,1000,clamp_hmi_log1p_z_norm_EUV
+hmi_bz,0.000629128,0.156535,-1,1,1000,clamp_hmi_log1p_z_norm_EUV
+aia131,0.0161541,0.98607,-2.58469,4.18763,1000,clamp_hmi_log1p_z_norm_EUV
+aia171,0.0230427,0.986277,-2.78535,3.30985,1000,clamp_hmi_log1p_z_norm_EUV
+aia304,0.013195,0.978491,-3.58055,4.38039,1000,clamp_hmi_log1p_z_norm_EUV

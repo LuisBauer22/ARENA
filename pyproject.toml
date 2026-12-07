@@ -1,0 +1,62 @@
+[project]
+name = "bz-prediction"
+version = "0.1.0"
+description = "Solar flare and CME Bz prediction from SDO active region cutouts"
+requires-python = ">=3.11"
+license = { text = "Apache-2.0" }
+dependencies = [
+    "torch==2.5.1",
+    "torchvision==0.20.1",
+    "h5py>=3.10",
+    "numpy>=1.26",
+    "pandas>=2.2",
+    "scikit-learn>=1.4",
+    "pyyaml>=6.0",
+    "tqdm>=4.66",
+    "matplotlib>=3.8",
+    "wandb>=0.26.0",
+    "astropy>=7.2.0",
+    "ruff>=0.15.11",
+    "drms>=0.9.0",
+    "sunpy[map,visualization]>=7.0.5",
+    "scipy>=1.17.1",
+    "mpl-animators>=1.2.0",
+    "xarray>=2026.4.0",
+    "h5netcdf>=1.8.1",
+    "mypy>=2.1.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["dataloader", "models", "training", "flare_prediction"]
+
+
+
+[[tool.uv.index]]
+name = "pytorch-cu121"
+url = "https://download.pytorch.org/whl/cu121"
+explicit = true
+
+[tool.uv.sources]
+torch = [
+  { index = "pytorch-cu121", marker = "platform_system == 'Linux'" },
+]
+torchvision = [
+  { index = "pytorch-cu121", marker = "platform_system == 'Linux'" },
+]
+
+[dependency-groups]
+notebook = [
+    "ipykernel>=7.4.0",
+    "jupyterlab>=4.6.7",
+    "nbconvert>=7.17.2",
+]
+
+
+[project.scripts]
+train_condor = "training.train_pipeline_condor:train_condor"
+test_evaluation = "training.train:test_evaluation"
+evaluate_val = "training.train:evaluate_val_cli"

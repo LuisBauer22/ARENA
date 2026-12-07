@@ -1,0 +1,102 @@
+pipeline: mil
+seed: 42
+device: cuda
+
+data:
+  #aarp_base: ${BZ_DATA_ROOT}/AARPs
+  aarp_base: ${BZ_DATA_ROOT}/AARPs_by_timestamp
+  index_dir: data/index_files/aggregate_flare_24h_lookahead_2h_cadence
+
+  channels: ["hmi_m", "hmi_bx", "hmi_by", "hmi_bz", "aia131", "aia171", "aia304"]  # 4 magnetogram + 3 EUV
+  #channels: ["aia131", "aia171", "aia304"]  # 4 magnetogram + 3 EUV
+  image_format: 224
+
+  # Date ranges used to slice the index CSVs.
+  # train = Feb–Dec, val = Jan 5–25 of every year within date_range.
+  date_range: ["2010-01-01", "2016-12-31"]
+  val_date_range: ["xxxx-01-01", "xxxx-02-28"] # # [["2024-09-01", "2024-12-31"], ]  #
+  train_date_range: ["xxxx-04-01", "xxxx-11-30"] # [["xxxx-01-01", "xxxx-01-15"], ] # ["2010-01-01", "2019-11-30"]  ] #[ ["2010-01-01", "2024-08-15"],] #  #[
+  # to include Jan 26 in training, not val
+  test_date_range: ["2017-01-01", "2024-12-31"] #UNUSED SO FAR
+  channel_normalization: clamp_hmi_log1p_z_norm_EUV #custom_rescale_log1p_z_norm #c #additive_noise_hmi_log1p_z_norm_EUV #null # ##histogram  #whether to normalize each channel independently by the mean and std computed across the training set; recommended for CNNs
+  zero_out_hmi_noise: null #{"los": 10, "transverse": 100} #false ##this is applied before normalization;
+  use_mil_collate: true  # pads bags to max_n within each batch; masks indicate real vs padded ARs
+
+
+model:
+  # in_channels is derived automatically from len(data.channels)
+  arch: resnet18 #one_layer_mlp # #resnet50  #
+  self_attention:  null
+    # num_self_attention_heads: 4 #number of heads for the QKV self-attention layer before aggregation
+    # num_attention_layers: 2
+    # mlp_ratio: 2
+    # dropout: 0.1
+  aggregation_method: abmil_attention #  CLS #  # mean ## #  # mean #  max #CLS #max #CLS   # method to aggregate patch-level features into AR-level features; can be "mean", "max", "median", or "logsumexp", "transformer"
+  pretrained: false #true 
+  frozen_encoder: false #true #whether to freeze the weights of the CNN encoder during training; t
+  use_fourier_position: false #true #false #true  # encode (x_hpc, y_hpc, log_area) via Fourier features + MLP
+  fourier_K: 8                # frequency bands per scalar → 16 features each, 48 total
+  #use_patch_size: false       # superseded by use_fourier_position
+  #use_positional_embedding: false  # superseded by use_fourier_position
+  log_patch_dim: false # true # false #true
+  use_original_patch_dim: false #true 
+  use_position: true # false #true #true #whether to include (x_hpc, y_hpc) as auxiliary features (in addition to or instead of Fourier positional embedding)
+  sharp_params: null #["MEANSHR", "MEANGBH", "MEANGBZ", "MEANJZD", "MEANGBT",
+                # "TOTUSJH", "MEANPOT", "TOTUSJZ", "ABSNJZH", "SAVNCPP",
+                # "USFLUXL", "MEANGBL", "R_VALUE", "AREA"]
+  aux_layers: [64, 64]  # hidden→output dims for Fourier MLP: 48→64→64
+  head_hidden: 256
+  head_dropout: 0.0
+
+
+training:
+  epochs: null #10 #200 # 3 #50 #200
+  total_steps: 20000
+  batch_size: 32 
+  augmentations: null #["flip_x", "flip_y", "rot+5", "rot-5", "rot+10", "rot-10"] # "blur"] #null # lb∫ist of augmentation types to apply, or null to disable 
+  augment_negatives: false #true #true  #undersampling and augmentating negatives is not appropiate?
+  augment_validation: false
+  lr: 1.0e-7
+  weight_decay: 1.0e-3 #within AdamW
+  focal_alpha:  # leave empty to use BCEWithLogitsLoss; set e.g. 0.25 for FocalLoss
+  focal_gamma:   # set e.g. 2.0 together with focal_alpha; 
+  #with 24h window, we have only 2% events in the training set=>strong rebalancing
+  num_workers: 64
+  optimizer: adamw
+  loss_weight_factor: false # true # #true # true # false # 
+  undersample_negatives: true # true #true #ftrue #true #true # whether to undersample negative class during training; recommended when focal_alpha is not set
+  scheduler: cosine_annealing #learning_rate_plateau
+  weighted_sampler: false #true # true # whether to use a WeightedRandomSampler based on class frequencies
+  gradient_clipping: null # 1.0 # set to a positive value to clip gradients by norm; recommended when using AdamW with higher learning rates
+  early_stopping_patience: null #5 # number of validation steps with no improvement after which training will be stopped early; set to null to disable early stopping
+logs:
+  checkpoint_epochs: [0, 1, 5, 10, 20, 50, 100, 200] # epochs at which to save checkpoints
+  checkpoint_steps: null # set to an integer to save checkpoints every N training steps (in addition to epoch-based checkpoints)
+  checkpoint_root_dir: ${BZ_EXPERIMENTS_ROOT}
+  run_name: flare_MIL_undersampling_abmil_attn_from_scratch_till_2016_test_2017ff
+  save_checkpoints_local: true
+  track_batch_metrics_local: true # whether to save batch-level training metrics to a local CSV file; can be useful for debugging and analyzing training dynamics, but may produce large files if logging every batch
+  steps_till_validation: 500 #validates every N training steps; set to null to validate only at the end of each epoch
+  save_attn_weights: true 
+  #this is to make different augmentations/undersampling  strategies more comparable
+#save checkpoints on cluster /home for now
+
+
+#for now don't synchronize wandb for small test runs
+wandb:
+  save_checkpoints_wandb: false
+  track_batch_metrics_wandb: true # whether to log training metrics to W&B at each logging step (in addition to epoch-level logging);
+
+
+condor:
+#replicate flare_prediction/train_per_AR.sub
+  job_name: aggregate_flare_undersampling
+  num_gpus: 1
+  num_cpus: 65
+  memory_cpus: 393216 # in MB; s
+  #memory_gpus: 81920 # in MB; 80GB
+  #executable: flare_prediction/train_per_AR.sh
+  environment: "CUBLAS_WORKSPACE_CONFIG=:4096:8"
+  exclude_nodes: ["g174.internal.cluster.is.localnet"]
+  bid: 25
+  time_limit_seconds: 345600 #4d

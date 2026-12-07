@@ -1,0 +1,15 @@
+timestamp         : beginning of the flare ('%Y-%m-%d %H:%M:%S' string)
+tsart             : same as timestamp
+tpeak             : peak of the flare timestamp ('%Y-%m-%d %H:%M:%S' string)
+tend              : end of the flare timestamp ('%Y-%m-%d %H:%M:%S' string)
+multipleID        : common ID for multiple flares (integer)
+BG_flux           : background SXR-flux at start (float)
+peak_flux         : peak of the flare SXR-flux value (float)
+flux_integral     : SXR-flux integral from tsart to tend
+flux_integral_net : flux_integral - \int_{start}^{tend}(BG_flux)dx
+fl_net            : peak_flux - BG_flux
+fclass            : detailed SXR class    , e.g.'C5.3' (string)
+supclass          : intermediate SXR class, e.g.'C5' (string)
+cat               : high level SXR class  , e.g.'C' (string)
+supclass_net      : supclass for fl_net
+cat_net           : cat for fl_net

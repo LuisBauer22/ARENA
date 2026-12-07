@@ -1,0 +1,72 @@
+
+
+
+pipeline: per_ar
+seed: 42
+device: cuda
+#save heavy checkpoints to scratch, not local
+
+data:
+  aarp_base: ${BZ_DATA_ROOT}/AARPs
+
+  # Pre-built per-HARP index CSVs (produced by index_files/build_aarp_label_csvs.py).
+  # Each CSV has columns: harp_id, timestamp, filepath, label, lookahead_hours.
+  #index_dir: data/index_files/flare_ar_24h_lookahead
+
+  #change index dir to TINIER_TEST for quick testing
+  #index_dir: data/index_files/TINIER_TEST_flare_ar_24h_lookahead
+  index_dir: data/index_files/flare_ar_24h_lookahead
+
+  channels: ["hmi_m", "hmi_bx", "hmi_by", "hmi_bz", "aia131", "aia171", "aia304"]  # 4 magnetogram + 3 EUV
+  image_format: 224
+
+  # Date ranges used to slice the index CSVs.
+  # train = Feb–Dec, val = Jan 5–25 of every year within date_range.
+  date_range: ["2010-01-01", "2018-12-31"]
+  val_date_range: ["xxxx-02-01", "xxxx-02-28"] #sun takes ~30 days to rotate =>15 days buffer to split sets
+  train_date_range: [ ["xxxx-01-01", "xxxx-01-26"], ["xxxx-03-05", "xxxx-12-31"] ]
+  #THESE DATA RANGES ARE ACTUALLY REDUNDANT
+
+  # to include Jan 26 in training, not val
+  test_date_range: ["2021-01-01", "2024-12-31"]
+  split_per_ar: true # whether to split train/val/test sets by AR (True) or by sample (False); 
+  #by AR is recommended for per AR forecasting
+
+model:
+  # in_channels is derived automatically from len(data.channels)
+  arch: resnet18 #one_layer_mlp # #resnet50
+  pretrained: false
+  #LEGACY: use_log_area: true   # append log(AR area in arcsec²) to embedding
+  use_original_patch_dim: true
+  use_position: true # add learnable positional embedding to the sharp image
+  head_hidden: 256
+  head_dropout: 0.0
+
+training:
+  epochs: [10] 
+  batch_size: [32]
+  augmentations: [False]
+  lr: [1.0e-7]
+  weight_decay: [1.0e-4]
+  focal_alpha: [0.25, 0.5, 0.75]
+  focal_gamma:  [2.0, 0.5, 0.1] 
+  
+  #with 24h window, we have only 2% events in the training set=>strong rebalancing
+  num_workers: [32]
+  optimizer: [adamw]
+  #checkpoint_epochs: [[0, 1, 5, 9, 10, 20, 49],] # epochs at which to save checkpoints
+  undersample_negatives: [False] # whether to undersample negative class during training; recommended when focal_alpha is not set
+  weighted_sampler: [False]
+  scheduler: [null] #cosine_annealing #learning_rate_plateau
+
+logs:
+  checkpoint_epochs: [0, 1, 5, 9, 10, 20, 49] # epochs at which to save checkpoints
+  checkpoint_root_dir: ${BZ_EXPERIMENTS_ROOT}
+  #local_sweep_dir: ${BZ_EXPERIMENTS_ROOT}/focal_loss_sweep_const_LR
+  save_checkpoints_local: true
+  save_checkpoints_wandb: false
+  track_batch_metrics_wandb: true # whether to log training metrics to W&B at each logging step (in addition to epoch-level logging);
+  sweep_name: "sweep_focal_loss_sweep_low_LR"
+  #this is to make different augmentations/undersampling  strategies more comparable
+#save heavy checkpoints to scratch, not local
+

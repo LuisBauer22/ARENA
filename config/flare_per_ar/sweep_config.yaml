@@ -1,0 +1,13 @@
+sweep_config: 
+    method: "random",
+    metric: {"goal": "minimize", "name": "val_tss"}
+    parameters: [
+       # "learning_rate": {"min": 0.001, "max": 0.1},
+       # "batch_size": {"values": [32, 64, 128]},
+       # "optimizer": {"values": ["adam", "sgd"]},
+       # "num_epochs": {"values": [5, 10, 15]
+       focal_alpha: {"values": [0.98, 0.90]}
+       focal_gamma: {"values": [2.0, 3.0,]}
+       ]
+    
+

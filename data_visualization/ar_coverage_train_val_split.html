@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Per-AR Coverage & Train/Val Split</title>
+<style>
+.viz-root {
+  color-scheme: light;
+  --surface-1:      #fcfcfb;
+  --page:           #f9f9f7;
+  --text-primary:   #0b0b0b;
+  --text-secondary: #52514e;
+  --muted:          #898781;
+  --grid:           #e1e0d9;
+  --baseline:       #c3c2b7;
+  --border:         rgba(11,11,11,0.10);
+  --train:          #2a78d6;
+  --val:            #eb6834;
+  --nolabel:        #c3c2b7;
+  --nolabel-text:   #898781;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --surface-1:      #1a1a19;
+    --page:           #0d0d0d;
+    --text-primary:   #ffffff;
+    --text-secondary: #c3c2b7;
+    --muted:          #898781;
+    --grid:           #2c2c2a;
+    --baseline:       #383835;
+    --border:         rgba(255,255,255,0.10);
+    --train:          #3987e5;
+    --val:            #d95926;
+    --nolabel:        #383835;
+    --nolabel-text:   #898781;
+  }
+}
+:root[data-theme="dark"] .viz-root {
+  color-scheme: dark;
+  --surface-1:      #1a1a19;
+  --page:           #0d0d0d;
+  --text-primary:   #ffffff;
+  --text-secondary: #c3c2b7;
+  --muted:          #898781;
+  --grid:           #2c2c2a;
+  --baseline:       #383835;
+  --border:         rgba(255,255,255,0.10);
+  --train:          #3987e5;
+  --val:            #d95926;
+  --nolabel:        #383835;
+  --nolabel-text:   #898787;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); }
+.viz-root { background: var(--page); padding: 32px 16px; }
+
+.card {
+  max-width: 920px;
+  margin: 0 auto;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 28px 32px 24px;
+}
+
+h1 { font-size: 17px; font-weight: 600; color: var(--text-primary); margin: 0 0 4px; }
+.subtitle { font-size: 13px; color: var(--text-secondary); margin: 0 0 24px; line-height: 1.5; }
+
+.legend {
+  display: flex; flex-wrap: wrap; gap: 18px;
+  margin-bottom: 18px;
+  font-size: 12.5px; color: var(--text-secondary);
+}
+.legend-item { display: flex; align-items: center; gap: 7px; }
+.swatch { width: 11px; height: 11px; border-radius: 3px; flex: none; }
+
+.chart-wrap { position: relative; overflow-x: auto; }
+svg { display: block; overflow: visible; }
+
+.bar { cursor: pointer; }
+.bar-buffer { opacity: 0.55; }
+
+.axis-label { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.axis-year { fill: var(--text-secondary); font-size: 11.5px; }
+.gridline { stroke: var(--grid); stroke-width: 1; }
+.baseline { stroke: var(--baseline); stroke-width: 1; }
+
+.value-label { fill: var(--text-secondary); font-size: 10.5px; font-variant-numeric: tabular-nums; text-anchor: middle; }
+
+.split-row rect { stroke: var(--surface-1); stroke-width: 2; }
+.split-label { font-size: 10.5px; fill: var(--surface-1); text-anchor: middle; font-weight: 600; }
+.split-label.dark-on-light { fill: #fcfcfb; }
+
+.tooltip {
+  position: absolute;
+  pointer-events: none;
+  background: var(--text-primary);
+  color: var(--surface-1);
+  font-size: 12px;
+  line-height: 1.5;
+  padding: 8px 10px;
+  border-radius: 6px;
+  opacity: 0;
+  transition: opacity 0.1s ease;
+  white-space: nowrap;
+  z-index: 10;
+  transform: translate(-50%, -100%);
+}
+.tooltip strong { font-weight: 600; }
+.tooltip .row { display: flex; justify-content: space-between; gap: 14px; }
+.tooltip .muted { opacity: 0.7; }
+
+.footnote {
+  margin-top: 16px;
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.6;
+  border-top: 1px solid var(--grid);
+  padding-top: 12px;
+}
+
+table.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  margin-top: 8px;
+}
+table.data-table th, table.data-table td {
+  text-align: right;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--grid);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+table.data-table th:first-child, table.data-table td:first-child { text-align: left; color: var(--text-primary); }
+table.data-table th { color: var(--muted); font-weight: 500; font-size: 11px; }
+
+details.table-toggle { margin-top: 14px; }
+details.table-toggle summary {
+  cursor: pointer; font-size: 12px; color: var(--text-secondary);
+  user-select: none;
+}
+</style>
+</head>
+<body>
+<div class="viz-root">
+  <div class="card">
+    <h1>Active-region coverage vs. flare-label availability, 2010&ndash;2024</h1>
+    <p class="subtitle">
+      Bar height = unique active regions (SHARP/HARPs) with imagery per year, from the full AARP catalog.
+      Color marks how each year is used in the current flare-prediction run.
+    </p>
+
+    <div class="legend">
+      <div class="legend-item"><span class="swatch" style="background:var(--train)"></span>Train (2010&ndash;2016)</div>
+      <div class="legend-item"><span class="swatch" style="background:var(--val)"></span>Validation (2017, Feb&ndash;Dec)</div>
+      <div class="legend-item"><span class="swatch" style="background:var(--val); opacity:0.55"></span>2017 Jan &mdash; excluded (buffer)</div>
+      <div class="legend-item"><span class="swatch" style="background:var(--nolabel)"></span>Imagery only, no flare labels</div>
+    </div>
+
+    <div class="chart-wrap">
+      <svg id="chart" viewBox="0 0 856 380" width="856" height="380" role="img" aria-label="Bar chart of unique active regions per year, 2010 to 2024, colored by train, validation, or unlabeled usage"></svg>
+      <div class="tooltip" id="tooltip"></div>
+    </div>
+
+    <div class="footnote">
+      Imagery (AARP cutouts) is available continuously 2010&ndash;2024. Confirmed per-AR flare labels
+      (GOES-matched) currently only cover 2010&ndash;2017 &mdash; years after 2017 have zero confirmed positives
+      in the label index and are not used for training or validation in this run. January 2017 is held out
+      of validation as a temporal buffer against the train/val boundary.
+      Counts are unique HARP numbers per calendar year, from <code>data/index_files/flare_ar_24h_lookahead/total.csv</code>.
+    </div>
+
+    <details class="table-toggle">
+      <summary>View as table</summary>
+      <table class="data-table" id="data-table"></table>
+    </details>
+  </div>
+</div>
+
+<script>
+const data = [
+  {year: 2010, count: 172, role: "train"},
+  {year: 2011, count: 507, role: "train"},
+  {year: 2012, count: 612, role: "train"},
+  {year: 2013, count: 686, role: "train"},
+  {year: 2014, count: 737, role: "train"},
+  {year: 2015, count: 675, role: "train"},
+  {year: 2016, count: 401, role: "train"},
+  {year: 2017, count: 192, role: "val"},
+  {year: 2018, count: 83,  role: "none"},
+  {year: 2019, count: 49,  role: "none"},
+  {year: 2020, count: 86,  role: "none"},
+  {year: 2021, count: 282, role: "none"},
+  {year: 2022, count: 617, role: "none"},
+  {year: 2023, count: 852, role: "none"},
+  {year: 2024, count: 875, role: "none"},
+];
+
+const roleColor = {train: "var(--train)", val: "var(--val)", none: "var(--nolabel)"};
+const roleName = {train: "Train", val: "Validation", none: "Not used (no confirmed labels)"};
+
+const svg = document.getElementById("chart");
+const tooltip = document.getElementById("tooltip");
+const W = 856, H = 380;
+const marginL = 44, marginR = 12, marginT = 12, marginB = 74;
+const plotW = W - marginL - marginR;
+const plotH = H - marginT - marginB;
+const n = data.length;
+const gap = 10;
+const barW = (plotW - gap * (n - 1)) / n;
+const maxVal = Math.max(...data.map(d => d.count));
+const niceMax = Math.ceil(maxVal / 100) * 100 + 100;
+
+function y(v) { return marginT + plotH - (v / niceMax) * plotH; }
+
+let svgContent = "";
+
+// gridlines
+const ticks = 5;
+for (let i = 0; i <= ticks; i++) {
+  const v = (niceMax / ticks) * i;
+  const yy = y(v);
+  svgContent += `<line class="gridline" x1="${marginL}" x2="${W - marginR}" y1="${yy}" y2="${yy}"/>`;
+  svgContent += `<text class="axis-label" x="${marginL - 8}" y="${yy + 3}" text-anchor="end">${v}</text>`;
+}
+svgContent += `<line class="baseline" x1="${marginL}" x2="${W - marginR}" y1="${y(0)}" y2="${y(0)}"/>`;
+
+// bars
+data.forEach((d, i) => {
+  const x = marginL + i * (barW + gap);
+  const barTop = y(d.count);
+  const barH = y(0) - barTop;
+  const isJanBuffer = d.year === 2017;
+  svgContent += `<g class="bar" data-i="${i}">`;
+  if (isJanBuffer) {
+    // split bar: ~1/12 lighter (Jan excluded), rest full val color
+    const bufH = barH / 12;
+    svgContent += `<rect class="bar-buffer" x="${x}" y="${barTop}" width="${barW}" height="${bufH}" rx="3" fill="${roleColor.val}"/>`;
+    svgContent += `<rect x="${x}" y="${barTop + bufH}" width="${barW}" height="${barH - bufH}" rx="3" fill="${roleColor.val}"/>`;
+  } else {
+    svgContent += `<rect x="${x}" y="${barTop}" width="${barW}" height="${Math.max(barH,1)}" rx="3" fill="${roleColor[d.role]}"/>`;
+  }
+  svgContent += `</g>`;
+  svgContent += `<text class="value-label" x="${x + barW/2}" y="${barTop - 6}">${d.count}</text>`;
+  svgContent += `<text class="axis-year" x="${x + barW/2}" y="${y(0) + 18}" text-anchor="middle">${d.year}</text>`;
+});
+
+// split-usage row beneath axis
+const rowY = y(0) + 34;
+const rowH = 14;
+svgContent += `<g class="split-row">`;
+data.forEach((d, i) => {
+  const x = marginL + i * (barW + gap);
+  svgContent += `<rect x="${x}" y="${rowY}" width="${barW}" height="${rowH}" fill="${roleColor[d.role]}"/>`;
+});
+svgContent += `</g>`;
+svgContent += `<text class="axis-label" x="${marginL}" y="${rowY - 6}" text-anchor="start">Usage</text>`;
+
+svg.innerHTML = svgContent;
+
+// interactivity
+data.forEach((d, i) => {
+  const el = svg.querySelector(`.bar[data-i="${i}"]`);
+  el.addEventListener("mouseenter", (e) => showTip(d, el));
+  el.addEventListener("mousemove", (e) => positionTip(el));
+  el.addEventListener("mouseleave", () => { tooltip.style.opacity = 0; });
+});
+
+function showTip(d, el) {
+  let rows = `<div class="row"><span class="muted">Active regions</span><strong>&nbsp;${d.count}</strong></div>
+              <div class="row"><span class="muted">Role</span><strong>&nbsp;${roleName[d.role]}</strong></div>`;
+  if (d.year === 2017) {
+    rows += `<div class="row"><span class="muted">Note</span><strong>&nbsp;Jan excluded (buffer)</strong></div>`;
+  }
+  tooltip.innerHTML = `<strong>${d.year}</strong><br>${rows}`;
+  tooltip.style.opacity = 1;
+  positionTip(el);
+}
+function positionTip(el) {
+  const rect = el.getBoundingClientRect();
+  const wrapRect = document.querySelector(".chart-wrap").getBoundingClientRect();
+  tooltip.style.left = (rect.left - wrapRect.left + rect.width / 2) + "px";
+  tooltip.style.top = (rect.top - wrapRect.top - 8) + "px";
+}
+
+// data table
+const table = document.getElementById("data-table");
+table.innerHTML = `<thead><tr><th>Year</th><th>Active regions</th><th>Role</th></tr></thead>
+<tbody>${data.map(d => `<tr><td>${d.year}</td><td>${d.count}</td><td>${roleName[d.role]}${d.year===2017 ? ' (Jan excluded)' : ''}</td></tr>`).join("")}</tbody>`;
+</script>
+</body>
+</html>

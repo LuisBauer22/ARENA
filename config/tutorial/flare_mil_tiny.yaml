@@ -1,0 +1,105 @@
+# Tutorial config: AR-based MIL flare prediction on the sample data in data/tiny_test_datasets.
+# Runs on CPU in a few minutes; it checks the pipeline, it does not produce a meaningful model.
+# Build the index first:  uv run python data/index_files/rebuild_index_files.py --tiny
+# Train:                  uv run python training/train.py --config config/tutorial/flare_mil_tiny.yaml
+# For the full dataset see config/ar_aggregates/flare_mil.yaml.
+pipeline: mil
+seed: 42
+device: cpu
+
+data:
+  aarp_base: data/tiny_test_datasets/ar_aggregate   # one HDF5 file per hour with all ARs on the disk
+  index_dir: data/index_files/tiny/aggregate_flare_24h_lookahead   # built by rebuild_index_files.py --tiny
+
+  channels: ["hmi_m", ] # "hmi_bx", "hmi_by", "hmi_bz", "aia131", "aia171", "aia304"]  # 4 magnetogram + 3 EUV
+  image_format: 224
+  # date_range bounds train + val; train/val_date_range select sub-ranges of it. Each range is
+  # [start, end] or a list of ranges; "xxxx-MM-DD" matches every year (e.g. ["xxxx-02-01", "xxxx-02-28"]).
+  # test_date_range is the held-out test set and must not overlap date_range.
+  date_range: ["2010-01-01", "2010-12-31"]
+  train_date_range: ["2010-05-01", "2010-06-30"]   # 38 timestamps, 29 positive
+  val_date_range: ["2010-07-01", "2010-08-31"]     # 12 timestamps, 3 positive
+  test_date_range: ["2011-01-01", "2024-12-31"]    # 10 timestamps
+
+  channel_normalization: clamp_hmi_log1p_z_norm_EUV
+  zero_out_hmi_noise: null #{"los": 10, "transverse": 100} #false ##this is applied before normalization;
+  use_mil_collate: true  # pads bags to max_n within each batch; masks indicate real vs padded ARs
+
+model:
+  # in_channels is derived automatically from len(data.channels)
+  arch: resnet18 #one_layer_mlp # #resnet50  #
+  self_attention: null
+    # num_self_attention_heads: 4 #number of heads for the QKV self-attention layer before aggregation
+    # num_attention_layers: 2
+    # mlp_ratio: 2
+    # dropout: 0.1
+  aggregation_method: abmil_attention #CLS  #max #mean # method to aggregate patch-level features into AR-level features; can be "mean", "max", "median", or "logsumexp", "transformer"
+  pretrained: null #${BZ_EXPERIMENTS_ROOT}/single_AR_Flare_prediction/fixed_size_images/resnet18/hmi_m_only_undersampling_train_set_shuffle_ind_batch_metrics_low_LR/epoch_49.pt #if true loads weights fr #if true loads weights from ImageNet, alternatively could give checkpoint_path from per_ar_training
+  frozen_encoder: false #whether to freeze the weights of the CNN encoder during training; t
+  use_original_patch_dim: true #wether to use the original x/y dimensions of the AR patch as auxiliary features
+  log_patch_dim:  false # whether to take the log of the patch dimensions
+  use_position: true # 
+  use_fourier_embedding: false #true  # encode all given  scalar features with Fourier features
+  fourier_K: #8                # frequency bands per scalar → 16 features each, 48 total
+  #use_original_patch_dim: false       # superseded by use_fourier_embedding
+ 
+  sharp_params:  null #["MEANSHR", "MEANGBH", "MEANGBZ", "MEANJZD", "MEANGBT",
+                 # "TOTUSJH", "MEANPOT", "TOTUSJZ", "ABSNJZH", "SAVNCPP",
+                 # "USFLUXL", "MEANGBL", "R_VALUE", "AREA"]
+  aux_layers: [32, 32]  # hidden→output dims for Fourier MLP: 48→64→64
+  head_hidden: 256
+  head_dropout: 0.0
+
+
+training:
+  use_time_delta: false # true: also encode the ARs at t-2h (needs those files on disk)
+  epochs: #3 #null #10 #200 # 3 #50 #200
+  total_steps: 20
+  batch_size: 2
+  augmentations: null #["flip_x", "flip_y", "rot+5", "rot-5", "rot+10", "rot-10"] # null #[ "flip_x", "flip_y"] #rot90, rot180, rot 270  #null # list of augmentation types to apply, or null to disable 
+  augment_negatives: true #false #true #true  #undersampling and augmentating negatives is not appropiate?
+  augment_validation: false
+  lr: 1.0e-4
+  weight_decay: 1.0e-3 #within AdamW
+  focal_alpha:  # leave empty to use BCEWithLogitsLoss; set e.g. 0.25 for FocalLoss
+  focal_gamma:   # set e.g. 2.0 together with focal_alpha; 
+  #with 24h window, we have only 2% events in the training set=>strong rebalancing
+  num_workers: 1
+  optimizer: adamw
+  loss_weight_factor: false # true # false # 
+  undersample_negatives: false #true #true #true # whether to undersample negative class during training; recommended when focal_alpha is not set
+  scheduler: null #cosine_annealing #learning_rate_plateau
+  weighted_sampler: false # whether to use a WeightedRandomSampler based on class frequencies
+  gradient_clipping: null # 1.0 # set to a positive value to clip gradients by norm; recommended when using AdamW with higher learning rates
+  early_stopping_patience: null #5 # number of validation steps with no improvement after which training will be stopped early; set to null to disable early stopping
+logs:
+  checkpoint_epochs: [0, 1, 5, 10, 20, 50, 100, 200] # epochs at which to save checkpoints
+  checkpoint_steps: null # set to an integer to save checkpoints every N training steps (in addition to epoch-based checkpoints)
+  checkpoint_root_dir: ${BZ_EXPERIMENTS_ROOT}
+  run_name: tutorial_flare_mil_tiny
+  save_checkpoints_local: true
+  track_batch_metrics_local: true # whether to save batch-level training metrics to a local CSV file; can be useful for debugging and analyzing training dynamics, but may produce large files if logging every batch
+  steps_till_validation: 10
+  save_attn_weights: true 
+  #this is to make different augmentations/undersampling  strategies more comparable
+#save checkpoints on cluster /home for now
+
+
+#for now don't synchronize wandb for small test runs
+wandb:
+  save_checkpoints_wandb: false
+  track_batch_metrics_wandb: false # whether to log training metrics to W&B at each logging step (in addition to epoch-level logging);
+
+condor:
+#replicate flare_prediction/train_per_AR.sub
+  job_name: tutorial_flare_mil_tiny
+  num_gpus: 1
+  num_cpus: 1
+  memory_cpus: 393216 # in MB; s
+  #executable: flare_prediction/train_per_AR.sh
+  environment: "CUBLAS_WORKSPACE_CONFIG=:4096:8"
+  bid: 25
+
+
+
+

@@ -1,0 +1,70 @@
+pipeline: per_ar
+seed: 42
+device: cuda
+
+data:
+  aarp_base: ${BZ_DATA_ROOT}/AARPs
+
+  # Verify run for the confirmed-only index (see
+  # data/index_files/build_confirmed_only_per_ar_csv.py). Same real data as
+  # flare_per_ar_confirmed_only.yaml, but with a tiny training budget so the
+  # pipeline/config can be sanity-checked quickly.
+  index_dir: data/index_files/flare_ar_24h_lookahead_confirmed_only
+
+  channels: ["hmi_m", "hmi_bx", "hmi_by", "hmi_bz", "aia131", "aia171", "aia304"]  # 4 magnetogram + 3 EUV
+  image_format: 224
+
+  date_range: ["2010-01-01", "2018-12-31"]
+  val_date_range: ["xxxx-02-01", "xxxx-02-28"]
+  train_date_range: [ ["xxxx-01-01", "xxxx-01-26"], ["xxxx-03-05", "xxxx-12-31"] ]
+  test_date_range: ["2021-01-01", "2024-12-31"]
+  channel_normalization: clamp_hmi_log1p_z_norm_EUV
+  zero_out_hmi_noise: null
+  split_per_ar: true
+
+model:
+  arch: resnet18
+  pretrained: false
+  use_original_patch_dim: true
+  use_position: true
+  sharp_params: null
+  head_hidden: 256
+  head_dropout: 0.0
+
+training:
+  total_steps: 20  # tiny budget just to verify the pipeline runs end to end
+  epochs: null
+  batch_size: 32
+  augmentations: ["rot90", "rot180", "rot270"]
+  lr: 1.0e-7
+  weight_decay: 1.0e-3
+  focal_alpha:
+  focal_gamma:
+  loss_weight_factor: 5
+  num_workers: 64
+  optimizer: adamw
+  undersample_negatives: 5.0
+  scheduler: null
+  weighted_sampler: false
+  gradient_clipping: null
+  early_stopping_patience: null
+logs:
+  checkpoint_epochs: [0, 1, 5, 10, 20, 50, 100, 200]
+  checkpoint_steps: 10
+  checkpoint_root_dir: ${BZ_EXPERIMENTS_ROOT}
+  run_name: test_pipeline_claude_confirmed_only
+  save_checkpoints_local: true
+  track_batch_metrics_local: true
+  steps_till_validation: 10
+
+wandb:
+  save_checkpoints_wandb: false
+  track_batch_metrics_wandb: false
+
+condor:
+  num_gpus: 1
+  num_cpus: 65
+  memory_cpus: 393216
+  environment: "CUBLAS_WORKSPACE_CONFIG=:4096:8"
+  bid: 25
+  time_limit_seconds: null

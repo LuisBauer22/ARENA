@@ -1,0 +1,88 @@
+pipeline: per_ar
+seed: 42
+device: cuda
+
+data:
+  aarp_base: ${BZ_DATA_ROOT}/AARPs
+  #aarp_base: data/tiny_test_dataset # this is just so the code can be run locally
+
+  # Pre-built per-HARP index CSVs, restricted to flares confirmed against the
+  # global NOAA XRS catalog (produced by
+  # data/index_files/build_confirmed_only_per_ar_csv.py). Rows whose 24h
+  # lookahead window overlaps an "unsure-origin" global flare (present in the
+  # global XRS catalog but with no per-AR match) are dropped entirely instead
+  # of being counted as negatives.
+  # Each CSV has columns: harp_id, timestamp, filepath, label, lookahead_hours.
+  index_dir: data/index_files/flare_ar_24h_lookahead_confirmed_only
+
+  channels: ["hmi_m", "hmi_bx", "hmi_by", "hmi_bz", "aia131", "aia171", "aia304"]  # 4 magnetogram + 3 EUV
+  image_format: 224 #cutout_pad #original
+
+  # Date ranges used to slice the index CSVs.
+  # train = Feb–Dec, val = Jan 5–25 of every year within date_range.
+  date_range: ["2010-01-01", "2016-11-30"]
+  val_date_range: ["xxxx-01-01", "xxxx-02-28"]  # overridden per fold by evaluation/cross_val_per_ar.py
+  train_date_range: [ ["xxxx-04-01", "xxxx-11-30"] ]
+  # to include Jan 26 in training, not val
+  test_date_range: ["2017-01-01", "2017-12-31"]
+  channel_normalization: clamp_hmi_log1p_z_norm_EUV #custom_rescale_log1p_z_norm # histogram   #clamp_hmi_log1p_z_norm_EUV #c #additive_noise_hmi_log1p_z_norm_EUV #null # ##histogram  #whether to normalize each channel independently by the mean and std computed across the training set; recommended for CNNs
+  zero_out_hmi_noise: null #{"los": 10, "transverse": 100} #false ##this is applied before normalization;
+  split_per_ar: true
+
+model:
+  # in_channels is derived automatically from len(data.channels)
+  arch: resnet18 #one_layer_mlp # #resnet50  #
+  pretrained: false
+  #EXTRA SCALAR PARAMS OVER PARALLEL MLP:
+  use_original_patch_dim: false #true
+  use_position: false #true # add learnable positional embedding to the sharp image
+  sharp_params: null #["MEANSHR", "MEANGBH", "MEANGBZ", "MEANJZD", "MEANGBT",
+  #                "TOTUSJH", "MEANPOT", "TOTUSJZ", "ABSNJZH", "SAVNCPP",
+  #                "USFLUXL", "MEANGBL", "R_VALUE", "AREA"]
+  head_hidden: 256
+  head_dropout: 0.0
+
+training:
+  total_steps: 100000  # if set, overrides epochs as the training budget (gradient steps)
+  epochs: null #1000 # 3 #50 #200
+  batch_size: 32
+  augmentations: null #["rot90", "rot180", "rot270"] # null to disable; list of augmentation types to apply
+                #flip_x", "flip_y",
+  lr: 1.0e-7
+  weight_decay: 1.0e-3 #within AdamW
+  focal_alpha:  # leave empty to use BCEWithLogitsLoss; set e.g. 0.25 for FocalLoss
+  focal_gamma:   # set e.g. 2.0 together with focal_alpha;
+  loss_weight_factor: null # if used, this is also applied to validation set
+  #with 24h window, we have only 2% events in the training set=>strong rebalancing
+  num_workers: 64
+  optimizer: adamw
+  undersample_negatives: true #5.0 #false #true #true #true # whether to undersample negative class during training; if int, then specifies the ratio of negative to positive samples (e.g. 2 means 2x more negatives than positives); if true, defaults to 1 (equal number of negatives and positives)
+  scheduler: null #cosine_annealing #learning_rate_plateau
+  weighted_sampler: false # whether to use a WeightedRandomSampler based on class frequencies
+  gradient_clipping: null # 1.0 # set to a positive value to clip gradients by norm; recommended when using AdamW with higher learning rates
+  early_stopping_patience: null #5 # number of validation steps with no improvement after which training will be stopped early; set to null to disable early stopping
+logs:
+  checkpoint_epochs: [0, 1, 5, 10, 20, 50, 100, 200] # epochs at which to save checkpoints
+  checkpoint_steps: null # set to an integer to save checkpoints every N training steps (in addition to epoch-based checkpoints)
+  checkpoint_root_dir: ${BZ_EXPERIMENTS_ROOT}
+  run_name: confirmed_only_undersampling_train_val_till_2016_test_2017_no_size_no_pos_all_channels_Jan_Feb_val
+  save_checkpoints_local: true
+  track_batch_metrics_local: true # whether to save batch-level training metrics to a local CSV file; can be useful for debugging and analyzing training dynamics, but may produce large files if logging every batch
+  steps_till_validation: 5000 #100 #validates every N training steps; set to null to validate only at the end of each epoch
+  #this is to make different augmentations/undersampling  strategies more comparable
+
+
+wandb:
+  save_checkpoints_wandb: false
+  track_batch_metrics_wandb: true # whether to log training metrics to W&B at each logging step (in addition to epoch-level logging);
+
+
+condor:
+#replicate flare_prediction/train_per_AR.sub
+  #job_name: flare_per_ar
+  num_gpus: 1
+  num_cpus: 65
+  memory_cpus: 393216 # in MB; s
+  environment: "CUBLAS_WORKSPACE_CONFIG=:4096:8"
+  bid: 25
+  time_limit_seconds: null  # e.g. 14400 for 4h; job checkpoints and resubmits when exceeded

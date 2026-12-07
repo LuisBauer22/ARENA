@@ -1,0 +1,81 @@
+# Tutorial config: per-AR flare prediction (one SHARP cutout -> flare in the next 24 h) on the
+# sample data in data/tiny_test_datasets. Runs on CPU in a few minutes; it checks the pipeline only.
+# Build the index first:  uv run python data/index_files/rebuild_index_files.py --tiny
+# Train:                  uv run python training/train.py --config config/tutorial/flare_per_ar_tiny.yaml
+# For the full dataset see config/flare_per_ar/flare_per_ar.yaml.
+pipeline: per_ar
+seed: 42
+device: cpu
+
+data:
+  aarp_base: data/tiny_test_datasets/flare_per_ar   # one HDF5 file per AR and hour
+  index_dir: data/index_files/tiny/flare_ar_24h_lookahead   # built by rebuild_index_files.py --tiny
+
+  channels: ["hmi_m", "hmi_bx", "hmi_by", "hmi_bz", "aia131", "aia171", "aia304"]  # 4 magnetogram + 3 EUV
+  image_format: 224 #cutout_pad #original 
+
+  # date_range bounds train + val; train/val_date_range select sub-ranges of it. Each range is
+  # [start, end] or a list of ranges; "xxxx-MM-DD" matches every year (e.g. ["xxxx-02-01", "xxxx-02-28"]).
+  # test_date_range is the held-out test set and must not overlap date_range.
+  date_range: ["2010-01-01", "2011-01-31"]
+  train_date_range: ["2010-01-01", "2010-12-31"]   # 100 cutouts, 2 positive
+  val_date_range: ["2011-01-01", "2011-01-31"]     # 17 cutouts
+  test_date_range: ["2011-02-01", "2011-12-31"]    # 1 cutout
+  channel_normalization: clamp_hmi_log1p_z_norm_EUV #custom_rescale_log1p_z_norm #c #additive_noise_hmi_log1p_z_norm_EUV #null # ##histogram  #whether to normalize each channel independently by the mean and std computed across the training set; recommended for CNNs
+  zero_out_hmi_noise: null #{"los": 10, "transverse": 100} #false ##this is applied before normalization;
+  split_per_ar: false # true: split by each AR's first appearance (ar_first_seen) so an AR stays in one split
+
+model:
+  # in_channels is derived automatically from len(data.channels)
+  arch: resnet18 #one_layer_mlp # #resnet50  #
+  pretrained: false
+  #LEGACY: use_log_area: true   # append log(AR area in arcsec²) to embedding
+  use_original_patch_dim: true #wether to use the original x/y dimensions of the AR patch as auxiliary features
+  log_patch_dim: true # whether to take the log of the patch dimensions
+  use_position: true # add learnable positional embedding to the sharp image
+  use_fourier_embedding: true #true # add Fourier positional encoding to the sharp image; if true, overrides use_position
+  sharp_params: null #["MEANSHR", "MEANGBH", "MEANGBZ", "MEANJZD", "MEANGBT",
+                # "TOTUSJH", "MEANPOT", "TOTUSJZ", "ABSNJZH", "SAVNCPP",
+                # "USFLUXL", "MEANGBL", "R_VALUE", "AREA"]
+  aux_layers: [64, 64]
+  head_hidden: 256
+  head_dropout: 0.0
+
+
+training:
+  epochs: 2
+  total_steps: #25
+  batch_size: 1
+  augmentations:  ["flip_x", "flip_y"] #null # list of augmentation types to apply, or null to disable 
+  lr: 1.0e-4
+  weight_decay: 1.0e-3 #within AdamW
+  focal_alpha:  # leave empty to use BCEWithLogitsLoss; set e.g. 0.25 for FocalLoss
+  focal_gamma:   # set e.g. 2.0 together with focal_alpha; 
+  #with 24h window, we have only 2% events in the training set=>strong rebalancing
+  num_workers: 1
+  optimizer: adamw
+  undersample_negatives: true #true #true # whether to undersample negative class during training; recommended when focal_alpha is not set
+  scheduler: null #cosine_annealing #learning_rate_plateau
+  weighted_sampler: false # whether to use a WeightedRandomSampler based on class frequencies
+  gradient_clipping: null # 1.0 # set to a positive value to clip gradients by norm; recommended when using AdamW with higher learning rates
+  early_stopping_patience: null #5 # number of validation steps with no improvement after which training will be stopped early; set to null to disable early stopping
+logs:
+  checkpoint_epochs: [0, 1, 5, 10, 20, 50, 100, 200] # epochs at which to save checkpoints
+  checkpoint_steps: null # set to an integer to save checkpoints every N training steps (in addition to epoch-based checkpoints)
+  checkpoint_root_dir: ${BZ_EXPERIMENTS_ROOT}
+  run_name: tutorial_flare_per_ar_tiny
+  save_checkpoints_local: true
+  track_batch_metrics_local: true # whether to save batch-level training metrics to a local CSV file; can be useful for debugging and analyzing training dynamics, but may produce large files if logging every batch
+  steps_till_validation: #5 #100 #validates every N training steps; set to null to validate only at the end of each epoch
+  #this is to make different augmentations/undersampling  strategies more comparable
+#save checkpoints on cluster /home for now
+
+
+#for now don't synchronize wandb for small test runs
+wandb:
+  save_checkpoints_wandb: false
+  track_batch_metrics_wandb: false # whether to log training metrics to W&B at each logging step (in addition to epoch-level logging);
+
+
+
+

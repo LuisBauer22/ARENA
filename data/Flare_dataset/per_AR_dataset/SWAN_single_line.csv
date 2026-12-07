@@ -1,0 +1,2 @@
+harp_id,noaa_ar,flare_start,flare_peak,flare_end,flare_class,magnitude,source_file
+1019,11337.0,2011-10-31 15:00:00,2011-10-31 15:00:00,,M,M1.1,/ei/scratch/lbauer/SWAN/partition1/1019.csv

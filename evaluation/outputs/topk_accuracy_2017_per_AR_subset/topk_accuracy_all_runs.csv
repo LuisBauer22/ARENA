@@ -1,0 +1,6 @@
+val_month,n_eval,n_excluded_trivial_single_ar,n_skipped_no_attn,n_skipped_out_of_catalog_coverage,n_skipped_ar_not_in_bag,top1_accuracy,top1_hits,top2_accuracy,top2_hits,top3_accuracy,top3_hits
+jan_feb,117,12,0,0,25,0.717948717948718,84,1.0,117,1.0,117
+march_april,117,12,0,0,25,0.7008547008547008,82,1.0,117,1.0,117
+may_june,117,12,0,0,25,0.717948717948718,84,1.0,117,1.0,117
+july_august,117,12,0,0,25,0.6837606837606838,80,1.0,117,1.0,117
+september_october,117,12,0,0,25,0.7435897435897436,87,1.0,117,1.0,117

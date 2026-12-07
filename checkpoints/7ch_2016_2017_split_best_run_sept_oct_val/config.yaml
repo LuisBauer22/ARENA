@@ -1,0 +1,38 @@
+# AR-based MIL flare model (ResNet-18 + gated ABMIL, 7 channels).
+# model_best.pt: best-validation checkpoint (step 21500) of this training setup, weights only, float16.
+# Trained 2010-2016 (train Jan-Jul + Dec, validation Sep-Oct; Aug and Nov left out as buffers),
+# tested 2017-2024: TSS 0.62. The data paths point to data/examples/, for inference.
+pipeline: mil
+seed: 42
+device: cpu
+data:
+  aarp_base: data/examples/bags
+  index_dir: data/examples/flare_index
+  channels: [hmi_m, hmi_bx, hmi_by, hmi_bz, aia131, aia171, aia304]
+  image_format: 224
+  date_range: ["2010-01-01", "2016-11-30"]
+  val_date_range: ["xxxx-09-01", "xxxx-10-31"]
+  train_date_range: [["xxxx-01-01", "xxxx-07-31"], ["xxxx-12-01", "xxxx-12-31"]]
+  test_date_range: ["2017-01-01", "2024-12-31"]
+  channel_normalization: clamp_hmi_log1p_z_norm_EUV
+  zero_out_hmi_noise: null
+  use_mil_collate: true
+model:
+  arch: resnet18
+  self_attention: null
+  aggregation_method: abmil_attention
+  pretrained: false
+  frozen_encoder: false
+  use_fourier_position: false
+  fourier_K: 8
+  log_patch_dim: false
+  use_original_patch_dim: false
+  use_position: false
+  sharp_params: null
+  aux_layers: [64, 64]
+  head_hidden: 256
+  head_dropout: 0.0
+training:
+  batch_size: 1
+  augmentations: null
+  num_workers: 0
