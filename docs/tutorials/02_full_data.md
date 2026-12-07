@@ -7,9 +7,9 @@
 > to run the pipeline if you have the data in the layout described below.
 >
 > Without the full data you can still
-> * run the trained model and plot its attention maps and time series:
+> * run the trained model and plot its attention maps:
 >   [inference notebook](../../notebooks/flare_mil_inference.ipynb);
-> * run every step of the pipeline (index, training, evaluation, attention, time series) on the bundled
+> * run every step of the pipeline (index, training, evaluation, attention) on the bundled
 >   sample data: [Tutorial 1](01_sample_data.md).
 
 The same steps as [Tutorial 1](01_sample_data.md), on SDO data from 2010–2024. Training on it needs a GPU.
@@ -121,15 +121,6 @@ weight relative to uniform attention (default colormap `highlight_red`: opacity 
 in the next 24 h. The full-disk image is read from `$BZ_DATA_ROOT/Surya_full_data_hourly`
 (override with `SURYA_SDO_BASE`). For timestamps before 2018 the script stops with an error if an
 AR has a per-AR flare that is not confirmed by the global catalogue — choose another timestamp.
-
-`evaluation/plot_prob_and_weights_timeseries.py` runs a model over a time window and plots the flare
-probability and every AR's attention weight over time (see Tutorial 1, step 7):
-
-```bash
-uv run python evaluation/plot_prob_and_weights_timeseries.py --start 20170902_0000 --end 20170908_1200 --cadence_hours 2
-uv run python evaluation/plot_prob_and_weights_timeseries.py --predictions $RUN/attention/test_attention.pt \
-    --start 20170902_0000 --end 20170908_1200    # plot the attention file of a training run instead
-```
 
 `evaluation/plot_attention_gif.py` renders the 24 h leading up to a flare as an animation, and
 `evaluation/plot_attention_histograms.py` compares attention distributions of flaring and

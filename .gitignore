@@ -149,3 +149,6 @@ config/ar_aggregates/flare_mil_tiny_dataset*.yaml
 config/flare_per_ar/*_test_resubmit*.yaml
 config/flare_per_ar/*_claude.yaml
 config/flare_per_ar/flare_per_ar_tiny_dataset*.yaml
+
+# Paper figure script (probability/attention time series), not part of the publication
+data_visualization/time_series_plot/

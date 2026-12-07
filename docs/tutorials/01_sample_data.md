@@ -155,27 +155,6 @@ uv run python training/train.py --config config/tutorial/flare_per_ar_tiny.yaml
 The run is written to `experiments/single_AR_Flare_prediction/fixed_size_images/resnet18/tutorial_flare_per_ar_tiny/`
 with the same metric and prediction files (no attention, since there is no aggregation).
 
-## 7. Probability and attention over time, with the trained model
-
-The model trained above is only a smoke test. The trained model in
-`checkpoints/7ch_2016_2017_split_best_run_sept_oct_val/` can be run on the 37 consecutive hours of
-sample data from 11–13 June 2010:
-
-```bash
-uv run python evaluation/plot_prob_and_weights_timeseries.py \
-    --aarp_base data/tiny_test_datasets/ar_aggregate --start 20100611_2000 --end 20100613_0800
-```
-
-This runs the model on every hour (about 20 s on a CPU), saves the predictions and attention weights
-to `experiments/timeseries/20100611_2000_20100613_0800_prob_and_weights_predictions.pt`, and plots the
-flare probability (top) and the attention weight of every AR (bottom) to
-`experiments/timeseries/20100611_2000_20100613_0800_prob_and_weights.png` (plus a `_raw_weights`
-version). Shaded hours have label 1; dashed lines mark the start of the M flares of 12 and 13 June.
-
-> June 2010 lies in the training period of this model (2010–2016), so this shows how the plot works,
-> not how well the model generalises. The [notebook](../../notebooks/flare_mil_inference.ipynb) shows
-> the same plot for a test-period week (September 2017).
-
 ## Next
 
 [Tutorial 2](02_full_data.md) runs the same steps on the full 2010–2024 dataset.
