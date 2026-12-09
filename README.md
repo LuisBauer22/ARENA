@@ -7,6 +7,24 @@ accepted at the *Representations for the Physical Sciences* workshop at NeurIPS 
 
 ARENA forecasts whether an M- or X-class solar flare starts anywhere on the Sun within the next 24 h. Every active region (AR) on the disk is cut out of SDO/HMI magnetograms and SDO/AIA EUV images (SHARP cutouts) and encoded with a shared ResNet; attention-based Multiple Instance Learning (MIL) combines the variable number of ARs into one whole-Sun forecast. The model is trained with weak supervision, a single flare/no-flare label per hour and no information on which AR flares, and its attention weights localize the active region that drives the prediction. In the paper it reaches a Heidke skill score of 0.45, comparable to other flare prediction approaches.
 
+## Abstract
+
+Predicting solar flares is a challenging space-weather forecasting problem with potentially significant impacts on Earth's upper atmosphere, including disruptions to radio communications.
+We propose Active Region attENtion Aggregation (ARENA), a neural network architecture that predicts solar flares from a variable number of active-region cutouts while learning to identify the region most relevant to the prediction.
+ARENA is trained using multiple-instance learning under weak supervision, requiring only a flare/no-flare label for the observation and no labels specifying the flare origin.
+The learned attention mechanism therefore provides a means of localizing the active region driving the prediction without explicit origin annotations.
+ARENA achieves a Heidke skill score of 0.45 which is comparable to other flare prediction approaches.
+These results demonstrate that active-region-based aggregation can provide an efficient and interpretable approach to solar flare prediction.
+
+## Results
+
+On the held-out test set, ARENA reaches:
+
+| Metric | Score |
+|---|---|
+| Heidke skill score (HSS) | 0.45 |
+| True skill statistic (TSS) | 0.61 |
+
 **Start here:** [inference and attention-map notebook](notebooks/flare_mil_inference.ipynb) (trained model, example hours, CPU) · [Tutorial 1: the pipeline on the bundled sample data](docs/tutorials/01_sample_data.md) · [Tutorial 2: training on the full dataset](docs/tutorials/02_full_data.md)
 
 > **Data availability.** The full training dataset (SDO cutouts and full-disk images 2010–2024, about 4 TB) is not online yet. For now this repository supports **inference with the trained model** (`checkpoints/`, [notebook](notebooks/flare_mil_inference.ipynb)) and the **tutorials on the bundled sample data**. The complete training pipeline is included and documented ([Tutorial 2](docs/tutorials/02_full_data.md)), but needs the full data to reproduce the paper's results.
